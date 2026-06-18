@@ -10,6 +10,12 @@ on:
         options:
           - create
           - destroy
+  workflow_call:
+    inputs:
+      action:
+        description: "Choose action"
+        required: true
+        type: string
 
 permissions:
   id-token: write
