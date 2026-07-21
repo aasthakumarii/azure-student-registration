@@ -1,0 +1,67 @@
+name: Build and Push Docker Images
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  REGISTRY: studentappacr.azurecr.io
+  FRONTEND_IMAGE: frontend
+  BACKEND_IMAGE: backend
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Login to Azure
+        uses: azure/login@v2
+        with:
+          creds: |
+            {
+              "clientId":"${{ secrets.AZURE_CLIENT_ID }}",
+              "clientSecret":"${{ secrets.AZURE_CLIENT_SECRET }}",
+              "subscriptionId":"${{ secrets.AZURE_SUBSCRIPTION_ID }}",
+              "tenantId":"${{ secrets.AZURE_TENANT_ID }}"
+            }
+
+      - name: Login to Azure Container Registry
+        run: |
+          az acr login --name ${{ secrets.ACR_NAME }}
+
+      - name: Build Frontend Image
+        run: |
+          docker build \
+            -t $REGISTRY/$FRONTEND_IMAGE:${{ github.sha }} \
+            ./frontend
+
+      - name: Push Frontend Image
+        run: |
+          docker push $REGISTRY/$FRONTEND_IMAGE:${{ github.sha }}
+
+      - name: Build Backend Image
+        run: |
+          docker build \
+            -t $REGISTRY/$BACKEND_IMAGE:${{ github.sha }} \
+            ./backend
+
+      - name: Push Backend Image
+        run: |
+          docker push $REGISTRY/$BACKEND_IMAGE:${{ github.sha }}
+
+      - name: Tag Images as Latest
+        run: |
+          docker tag $REGISTRY/$FRONTEND_IMAGE:${{ github.sha }} $REGISTRY/$FRONTEND_IMAGE:latest
+          docker tag $REGISTRY/$BACKEND_IMAGE:${{ github.sha }} $REGISTRY/$BACKEND_IMAGE:latest
+
+          docker push $REGISTRY/$FRONTEND_IMAGE:latest
+          docker push $REGISTRY/$BACKEND_IMAGE:latest
