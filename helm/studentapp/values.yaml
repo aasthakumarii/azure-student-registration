@@ -1,0 +1,36 @@
+frontend:
+  replicaCount: 2
+
+  image:
+    repository: studentappacr.azurecr.io/frontend
+    tag: latest
+    pullPolicy: Always
+
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 80
+
+backend:
+  replicaCount: 2
+
+  image:
+    repository: studentappacr.azurecr.io/backend
+    tag: latest
+    pullPolicy: Always
+
+  service:
+    type: ClusterIP
+    port: 5000
+    targetPort: 5000
+
+database:
+  host: studentapp-postgres.postgres.database.azure.com
+  port: "5432"
+  name: studentdb
+  user: azureadmin
+  password: password123
+
+ingress:
+  enabled: true
+  className: nginx
