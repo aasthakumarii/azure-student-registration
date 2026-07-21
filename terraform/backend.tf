@@ -1,7 +1,8 @@
 terraform {
-  backend "s3" {
-    bucket = "tf-student-registration-123"
-    key    = "terraform.tfstate"
-    region = "us-east-1"
+  backend "azurerm" {
+    resource_group_name  = "studentapp-tfstate-rg"
+    storage_account_name = "studentapptfstateak"
+    container_name       = "tfstate"
+    key                  = "terraform.tfstate"
   }
 }

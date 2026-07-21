@@ -1,56 +1,35 @@
-output "vpc_id" {
-  value = module.vpc.vpc_id
+output "resource_group" {
+  value = module.network.resource_group_name
 }
 
-output "subnet_id_1" {
-  value = module.vpc.public_subnet_id
+output "vnet_id" {
+  value = module.network.vnet_id
 }
 
-output "subnet_id_2" {
-  value = module.vpc.public_subnet_id_2
+output "aks_subnet_id" {
+  value = module.network.aks_subnet_id
 }
 
-output "security_group_id" {
-  value = module.vpc.security_group_id
+output "appgw_subnet_id" {
+  value = module.network.appgw_subnet_id
 }
 
-output "instance_profile_name" {
-  value = module.iam.instance_profile_name
+output "postgres_subnet_id" {
+  value = module.network.postgres_subnet_id
 }
 
-output "ec2_public_ip" {
-  value = module.ec2.public_ip
+output "acr_login_server" {
+  value = module.acr.acr_login_server
 }
 
-output "backend_ecr_url" {
-  value = module.ecr.backend_repo_url
+output "postgres_fqdn" {
+  value = module.postgres.postgres_fqdn
 }
 
-output "frontend_ecr_url" {
-  value = module.ecr.frontend_repo_url
+output "log_analytics_workspace_id" {
+  value = module.log_analytics.workspace_id
 }
 
-output "rds_endpoint" {
-  value = module.rds.rds_address
-}
-
-output "database_name" {
-  value = module.rds.db_name
-}
-
-output "db_name" {
-  value = module.rds.db_name
-}
-
-output "db_username" {
-  value = var.db_username
-}
-
-output "db_password" {
-  value     = var.db_password
-  sensitive = true
-}
-
-output "ec2_instance_id" {
-  value = module.ec2.instance_id
+output "aks_name" {
+  value = module.aks.aks_name
 }

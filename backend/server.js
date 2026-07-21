@@ -1,7 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const bodyParser = require('body-parser');
-const mysql = require('mysql2/promise');
+const { Pool } = require('pg');
 require('dotenv').config();
 
 const app = express();
@@ -11,34 +11,27 @@ app.use(cors());
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 
-// MySQL Connection Pool
-const pool = mysql.createPool({
-  host: process.env.DB_HOST || 'mysql',
-  user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASSWORD || 'password123',
-  database: process.env.DB_NAME || 'student_registration',
-  waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0
+// PostgreSQL Connection Pool
+const pool = new Pool({
+  host: process.env.DB_HOST,
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME,
+  port: process.env.DB_PORT || 5432,
+  ssl:
+    process.env.DB_SSL === "true"
+      ? { rejectUnauthorized: false }
+      : false
 });
 
 // Initialize Database
 async function initializeDatabase() {
   try {
-    const connection = await pool.getConnection();
-    
-    // Create database if it doesn't exist
-    await connection.query(`CREATE DATABASE IF NOT EXISTS student_registration`);
-    
-    // Use the database
-    await connection.changeUser({ database: 'student_registration' });
-    
-    // Create students table
-    const createTableQuery = `
+    await pool.query(`
       CREATE TABLE IF NOT EXISTS students (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         name VARCHAR(100) NOT NULL,
-        email VARCHAR(100) NOT NULL UNIQUE,
+        email VARCHAR(100) UNIQUE NOT NULL,
         phone VARCHAR(15) NOT NULL,
         dateOfBirth DATE NOT NULL,
         gender VARCHAR(10) NOT NULL,
@@ -48,134 +41,248 @@ async function initializeDatabase() {
         zipCode VARCHAR(10) NOT NULL,
         enrollmentDate TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-      )
-    `;
-    
-    await connection.query(createTableQuery);
-    connection.release();
-    console.log('Database initialized successfully!');
+        updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    console.log("Database initialized successfully!");
   } catch (error) {
-    console.error('Database initialization error:', error);
+    console.error("Database initialization error:", error);
     process.exit(1);
   }
 }
 
-// Routes
-
 // Get all students
 app.get('/api/students', async (req, res) => {
   try {
-    const connection = await pool.getConnection();
-    const [students] = await connection.query('SELECT * FROM students ORDER BY enrollmentDate DESC');
-    connection.release();
-    res.json(students);
+    const result = await pool.query(
+      'SELECT * FROM students ORDER BY enrollmentDate DESC'
+    );
+
+    res.json(result.rows);
   } catch (error) {
-    console.error('Error fetching students:', error);
-    res.status(500).json({ error: 'Failed to fetch students' });
+    console.error(error);
+    res.status(500).json({
+      error: 'Failed to fetch students'
+    });
   }
 });
 
 // Get student by ID
 app.get('/api/students/:id', async (req, res) => {
   try {
-    const connection = await pool.getConnection();
-    const [student] = await connection.query('SELECT * FROM students WHERE id = ?', [req.params.id]);
-    connection.release();
-    
-    if (student.length === 0) {
-      return res.status(404).json({ error: 'Student not found' });
+    const result = await pool.query(
+      'SELECT * FROM students WHERE id = $1',
+      [req.params.id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        error: 'Student not found'
+      });
     }
-    res.json(student[0]);
+
+    res.json(result.rows[0]);
+
   } catch (error) {
-    console.error('Error fetching student:', error);
-    res.status(500).json({ error: 'Failed to fetch student' });
+    console.error(error);
+    res.status(500).json({
+      error: 'Failed to fetch student'
+    });
   }
 });
 
-// Create new student
+// Register student
 app.post('/api/students', async (req, res) => {
-  try {
-    const { name, email, phone, dateOfBirth, gender, address, city, state, zipCode } = req.body;
-    
-    if (!name || !email || !phone || !dateOfBirth || !gender || !address || !city || !state || !zipCode) {
-      return res.status(400).json({ error: 'All fields are required' });
-    }
-    
-    const connection = await pool.getConnection();
-    const [result] = await connection.query(
-      'INSERT INTO students (name, email, phone, dateOfBirth, gender, address, city, state, zipCode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [name, email, phone, dateOfBirth, gender, address, city, state, zipCode]
-    );
-    connection.release();
-    
-    res.status(201).json({ 
-      message: 'Student registered successfully', 
-      studentId: result.insertId 
+
+  const {
+    name,
+    email,
+    phone,
+    dateOfBirth,
+    gender,
+    address,
+    city,
+    state,
+    zipCode
+  } = req.body;
+
+  if (
+    !name ||
+    !email ||
+    !phone ||
+    !dateOfBirth ||
+    !gender ||
+    !address ||
+    !city ||
+    !state ||
+    !zipCode
+  ) {
+    return res.status(400).json({
+      error: 'All fields are required'
     });
+  }
+
+  try {
+
+    const result = await pool.query(
+      `
+      INSERT INTO students
+      (name,email,phone,dateOfBirth,gender,address,city,state,zipCode)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+      RETURNING id
+      `,
+      [
+        name,
+        email,
+        phone,
+        dateOfBirth,
+        gender,
+        address,
+        city,
+        state,
+        zipCode
+      ]
+    );
+
+    res.status(201).json({
+      message: 'Student registered successfully',
+      studentId: result.rows[0].id
+    });
+
   } catch (error) {
-    if (error.code === 'ER_DUP_ENTRY') {
-      return res.status(400).json({ error: 'Email already exists' });
+
+    if (error.code === '23505') {
+      return res.status(400).json({
+        error: 'Email already exists'
+      });
     }
-    console.error('Error creating student:', error);
-    res.status(500).json({ error: 'Failed to register student' });
+
+    console.error(error);
+
+    res.status(500).json({
+      error: 'Failed to register student'
+    });
+
   }
 });
 
 // Update student
 app.put('/api/students/:id', async (req, res) => {
+
+  const {
+    name,
+    email,
+    phone,
+    dateOfBirth,
+    gender,
+    address,
+    city,
+    state,
+    zipCode
+  } = req.body;
+
   try {
-    const { name, email, phone, dateOfBirth, gender, address, city, state, zipCode } = req.body;
-    
-    const connection = await pool.getConnection();
-    const [result] = await connection.query(
-      'UPDATE students SET name = ?, email = ?, phone = ?, dateOfBirth = ?, gender = ?, address = ?, city = ?, state = ?, zipCode = ? WHERE id = ?',
-      [name, email, phone, dateOfBirth, gender, address, city, state, zipCode, req.params.id]
+
+    const result = await pool.query(
+      `
+      UPDATE students
+      SET
+      name=$1,
+      email=$2,
+      phone=$3,
+      dateOfBirth=$4,
+      gender=$5,
+      address=$6,
+      city=$7,
+      state=$8,
+      zipCode=$9,
+      updatedAt=CURRENT_TIMESTAMP
+      WHERE id=$10
+      `,
+      [
+        name,
+        email,
+        phone,
+        dateOfBirth,
+        gender,
+        address,
+        city,
+        state,
+        zipCode,
+        req.params.id
+      ]
     );
-    connection.release();
-    
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ error: 'Student not found' });
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({
+        error: 'Student not found'
+      });
     }
-    
-    res.json({ message: 'Student updated successfully' });
+
+    res.json({
+      message: 'Student updated successfully'
+    });
+
   } catch (error) {
-    console.error('Error updating student:', error);
-    res.status(500).json({ error: 'Failed to update student' });
+
+    console.error(error);
+
+    res.status(500).json({
+      error: 'Failed to update student'
+    });
+
   }
 });
 
 // Delete student
 app.delete('/api/students/:id', async (req, res) => {
+
   try {
-    const connection = await pool.getConnection();
-    const [result] = await connection.query('DELETE FROM students WHERE id = ?', [req.params.id]);
-    connection.release();
-    
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ error: 'Student not found' });
+
+    const result = await pool.query(
+      'DELETE FROM students WHERE id=$1',
+      [req.params.id]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({
+        error: 'Student not found'
+      });
     }
-    
-    res.json({ message: 'Student deleted successfully' });
+
+    res.json({
+      message: 'Student deleted successfully'
+    });
+
   } catch (error) {
-    console.error('Error deleting student:', error);
-    res.status(500).json({ error: 'Failed to delete student' });
+
+    console.error(error);
+
+    res.status(500).json({
+      error: 'Failed to delete student'
+    });
+
   }
 });
 
-// Health check
+// Health Check
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'Server is running' });
+  res.json({
+    status: 'Server is running'
+  });
 });
 
-// Start server
+// Start Server
 const PORT = process.env.PORT || 5000;
 
-initializeDatabase().then(() => {
-  app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
+initializeDatabase()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+  })
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
   });
-}).catch(error => {
-  console.error('Failed to start server:', error);
-  process.exit(1);
-});

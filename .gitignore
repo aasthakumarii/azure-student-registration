@@ -63,3 +63,7 @@ student-key-new.pub
 
 # Terraform plans
 *.tfplan
+
+backend/.env
+.env
+node_modules/
