@@ -1,325 +1,202 @@
-# 🎓 Student Registration Application
+# Student App
 
- *Simple, Beautiful, and Powerful Student Management System*
+A three-tier student-registration application designed for Azure Kubernetes Service (AKS). It provides a responsive browser interface and a REST API for creating, viewing, updating, searching, and deleting student records. Student data is stored in PostgreSQL.
 
-A modern, full-stack Student Registration System with a beautiful UI, Node.js backend API, and MySQL database. Deploy locally or on AWS EC2 with automatic IP handling.
+## Architecture
 
----
-
-## ✨ What You Can Do
-
-### Register Students
-- Fill simple form with student details
-- Automatic validation
-- Success confirmation message
-
-### Manage Student Records
-- **View All** - See complete student list in professional table
-- **Search** - Find students by name or email instantly
-- **Edit** - Update student information anytime
-- **Delete** - Remove student records with confirmation
-
-### Technical Features
-- ✅ Beautiful modern UI with gradient design
-- ✅ Fully responsive (desktop, tablet, mobile)
-- ✅ RESTful API for all operations
-- ✅ MySQL database for persistent storage
-- ✅ Docker containerization
-- ✅ Automatic IP detection for EC2
-- ✅ Auto-restart on failure
-- ✅ Health checks and logging
-
----
-
-## 🚀 Quick Setup (Choose One)
-
-### Option 1: Docker (Easiest - Recommended)
-```bash
-cd student-registration-app
-docker-compose up --build
-```
-Opens on: `http://localhost`
-
-### Option 2: Windows Batch
-```batch
-setup.bat
+```text
+Browser
+  |  / and /api
+NGINX Ingress (AKS)
+  |----> Frontend (Nginx static site)
+  `----> Backend (Node.js / Express) ---> Azure Database for PostgreSQL
 ```
 
-### Option 3: Mac/Linux Bash
-```bash
-bash setup.sh
+Infrastructure is defined with Terraform; Kubernetes workloads and routing are packaged as a Helm chart.
+
+## Features
+
+- Register students with contact and enrolment details
+- List and search students by name or email
+- Edit and delete existing student records
+- REST API with validation and duplicate-email protection
+- Container images for the frontend and backend
+- Terraform modules for Azure networking, ACR, AKS, PostgreSQL, and Log Analytics
+- Helm deployment with configurable replicas, images, database connection, and ingress
+
+## Repository layout
+
+```text
+backend/              Express API and PostgreSQL integration
+frontend/             Static HTML, CSS, and JavaScript interface
+docker/                Legacy local Docker Compose configuration
+helm/studentapp/      Helm chart for the application workloads
+terraform/             Azure infrastructure modules and configuration
 ```
 
-### Option 4: Manual Setup
+## Requirements
+
+- Node.js 20+ and npm (for backend development)
+- Docker (to build images or run PostgreSQL locally)
+- Azure CLI, Terraform 1.6+, kubectl, and Helm 3 (for Azure deployment)
+- An Azure subscription with permission to create the required resources
+
+## Run the API locally
+
+Start a PostgreSQL container:
+
 ```bash
-# Backend
+docker run --name studentapp-postgres --rm -p 5432:5432 \
+  -e POSTGRES_USER=studentapp \
+  -e POSTGRES_PASSWORD=change-me \
+  -e POSTGRES_DB=studentdb \
+  postgres:16
+```
+
+In a second terminal, configure and start the API:
+
+```bash
 cd backend
 npm install
+
+# PowerShell
+$env:DB_HOST = "localhost"
+$env:DB_PORT = "5432"
+$env:DB_NAME = "studentdb"
+$env:DB_USER = "studentapp"
+$env:DB_PASSWORD = "change-me"
+$env:PORT = "5000"
 npm start
-
-# Frontend (new terminal)
-cd frontend
-python -m http.server 8000
-# Open: http://localhost:8000
 ```
-   ```bash
-   docker-compose up --build
-   ```
 
-3. **Access the application:**
-   - Frontend: http://localhost
-   - Backend API: http://localhost:5000
-   - Database: localhost:3306
+The API creates the `students` table on startup. Confirm it is available:
 
-4. **Stop the application:**
-   ```bash
-   docker-compose down
-   ```
-
-### Manual Setup (Without Docker)
-
-#### Backend Setup
-
-1. **Install dependencies:**
-   ```bash
-   cd backend
-   npm install
-   ```
-
-2. **Configure database connection:**
-   - Edit `.env` file with your MySQL credentials
-
-3. **Start the backend server:**
-   ```bash
-   npm start
-   ```
-   Server will run on `http://localhost:5000`
-
-#### Frontend Setup
-
-1. **Install web server (optional):**
-   ```bash
-   # Using Python
-   python -m http.server 8000
-   
-   # Or using Node.js
-   npx http-server
-   ```
-
-2. **Open in browser:**
-   - http://localhost:8000 (or your configured port)
-
-3. **Update API URL in script.js if needed:**
-   ```javascript
-   const API_URL = 'http://localhost:5000/api';
-   ---
-
-## 📋 Commands Reference
-
-### Docker Compose
 ```bash
-docker-compose up --build          # Build and start
-docker-compose down                # Stop all services
-docker-compose ps                  # View running containers
-docker-compose logs -f             # View logs
-docker-compose restart             # Restart all services
+curl http://localhost:5000/api/health
 ```
 
-### Backend Development
+The frontend uses the relative API address `/api`. For local browser development, serve it through a reverse proxy that routes `/api` to `http://localhost:5000`, or deploy it through the included Helm chart where the ingress supplies that route.
+
+> Note: `docker/docker-compose.yml` is retained from an earlier MySQL-based version. The current API uses PostgreSQL, so that Compose stack is not compatible with the current backend without updating it.
+
+## API
+
+Base path: `/api`
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/health` | Service health check |
+| `GET` | `/students` | List students, newest enrolments first |
+| `GET` | `/students/:id` | Get a student |
+| `POST` | `/students` | Register a student |
+| `PUT` | `/students/:id` | Update a student |
+| `DELETE` | `/students/:id` | Delete a student |
+
+A create or update request uses this JSON shape:
+
+```json
+{
+  "name": "Ada Lovelace",
+  "email": "ada@example.com",
+  "phone": "5551234567",
+  "dateOfBirth": "2000-12-10",
+  "gender": "Other",
+  "address": "12 Example Street",
+  "city": "London",
+  "state": "Greater London",
+  "zipCode": "SW1A 1AA"
+}
+```
+
+## Build container images
+
+From the repository root:
+
 ```bash
-cd backend
-npm install                        # Install dependencies
-npm start                          # Start server
-npm run dev                        # Start with auto-reload
+docker build -t studentapp-backend:latest ./backend
+docker build -t studentapp-frontend:latest ./frontend
 ```
 
-### Docker (Individual Services)
+Push the images to a registry, then set `frontend.image.repository`, `backend.image.repository`, and their tags in `helm/studentapp/values.yaml` (or a separate, untracked values file).
+
+## Deploy to Azure
+
+### 1. Provision infrastructure
+
+Authenticate to Azure and review `terraform/terraform.tfvars`. Use unique names for globally scoped Azure resources, particularly the container registry and PostgreSQL server. Do not commit real passwords to this file.
+
 ```bash
-docker-compose logs backend        # Backend logs
-docker-compose logs mysql          # Database logs
-docker-compose exec mysql mysql -u root -p'password123'  # Access MySQL
+az login
+cd terraform
+terraform init
+terraform plan
+terraform apply
 ```
 
-### Makefile Commands (if available)
+Terraform outputs the Azure Container Registry login server, AKS cluster name, and PostgreSQL FQDN.
+
+### 2. Configure the chart
+
+Create a private values file such as `values.production.yaml` outside source control. Set image repositories/tags and database values:
+
+```yaml
+frontend:
+  image:
+    repository: <acr-login-server>/frontend
+    tag: <image-tag>
+
+backend:
+  image:
+    repository: <acr-login-server>/backend
+    tag: <image-tag>
+
+database:
+  host: <postgres-fqdn>
+  port: "5432"
+  name: <database-name>
+  user: <database-user>
+  password: <strong-password>
+```
+
+The chart creates a Kubernetes Secret from these database settings and enables TLS for the PostgreSQL connection.
+
+### 3. Install the application
+
+Get the AKS credentials, ensure an NGINX ingress controller is installed, and deploy:
+
 ```bash
-make help                          # Show all commands
-make up                            # Start services
-make down                          # Stop services
-make logs                          # View logs
-make clean                         # Clean containers
+az aks get-credentials --resource-group <resource-group> --name <aks-name>
+helm upgrade --install studentapp ./helm/studentapp \
+  --namespace studentapp --create-namespace \
+  -f values.production.yaml
 ```
 
----
+Check rollout status:
 
-## 🔗 API Endpoints
-
-### Base URL: `http://localhost:5000/api`
-
-| Method | Endpoint | Action |
-|--------|----------|--------|
-| **POST** | `/students` | Create new student |
-| **GET** | `/students` | Get all students |
-| **GET** | `/students/:id` | Get one student |
-| **PUT** | `/students/:id` | Update student |
-| **DELETE** | `/students/:id` | Delete student |
-| **GET** | `/health` | Check backend status |
-
-### Example: Register Student
 ```bash
-curl -X POST http://localhost:5000/api/students \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "John Doe",
-    "email": "john@example.com",
-    "phone": "1234567890",
-    "dateOfBirth": "2005-01-15",
-    "gender": "Male",
-    "address": "123 Main St",
-    "city": "New York",
-    "state": "NY",
-    "zipCode": "10001"
-  }'
+kubectl get pods,svc,ingress -n studentapp
 ```
 
----
+## Configuration
 
-## 🌍 Deploy on AWS EC2
+The backend reads the following environment variables:
 
-### 3 Simple Steps
+| Variable | Required | Description |
+| --- | --- | --- |
+| `DB_HOST` | Yes | PostgreSQL host |
+| `DB_PORT` | No | PostgreSQL port; defaults to `5432` |
+| `DB_NAME` | Yes | Database name |
+| `DB_USER` | Yes | Database user |
+| `DB_PASSWORD` | Yes | Database password |
+| `DB_SSL` | No | Set to `true` for TLS connections |
+| `PORT` | No | API listening port; defaults to `5000` |
 
-#### Step 1: Launch EC2 Instance
-1. Go to AWS Console → EC2
-2. Launch Ubuntu 22.04 LTS, t2.micro
-3. Create security group (allow ports: 22, 80, 5000)
-4. Note your **Public IP**
+## Security notes
 
-#### Step 2: Install & Run
-```bash
-ssh -i your-key.pem ubuntu@YOUR_IP
+- Treat database passwords and Terraform variables as secrets. Use Azure Key Vault, CI/CD secret storage, or Kubernetes external secrets for real deployments.
+- Replace placeholder passwords before provisioning or deploying.
+- The API does not currently include authentication or authorization; place it behind appropriate access controls before exposing it publicly.
 
-# Get application
-git clone <repo-url> student-registration-app
-cd student-registration-app
+## License
 
-# Run installation script
-bash ec2-install.sh
-```
-
-#### Step 3: Open Browser
-```
-http://YOUR_IP
-```
-
-✅ **Done! Application is live!**
-
-### Important Notes
-- IP may change when you restart (without Elastic IP)
-- Frontend **auto-detects your EC2 IP** - no manual config needed
-- If IP changes, run: `bash update-ip.sh`
-- Use Elastic IP for permanent IP (recommended)
-
----
-
-## 🗄️ Database
-
-**Name:** `student_registration`
-
-### Students Table
-```sql
-CREATE TABLE students (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(100) NOT NULL,
-  email VARCHAR(100) NOT NULL UNIQUE,
-  phone VARCHAR(15) NOT NULL,
-  dateOfBirth DATE NOT NULL,
-  gender VARCHAR(10) NOT NULL,
-  address VARCHAR(255) NOT NULL,
-  city VARCHAR(50) NOT NULL,
-  state VARCHAR(50) NOT NULL,
-  zipCode VARCHAR(10) NOT NULL,
-  enrollmentDate TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-**Default Credentials:**
-- User: `root`
-- Password: `password123`
-
----
-
-## 📁 Project Structure
-
-```
-student-registration-app/
-├── backend/              # Node.js API
-│   ├── server.js        # Express server
-│   ├── package.json     # Dependencies
-│   └── Dockerfile       # Container config
-├── frontend/            # Web UI
-│   ├── index.html       # Page structure
-│   ├── style.css        # Styling
-│   ├── script.js        # Frontend logic
-│   └── Dockerfile       # Container config
-├── docker-compose.yml   # Docker setup
-└── README.md            # This file
-```
-
----
-
-## 🔧 Form Fields
-
-Student registration requires:
-- Full Name
-- Email (unique)
-- Phone Number
-- Date of Birth
-- Gender
-- Street Address
-- City
-- State/Province
-- Zip/Postal Code
-
----
-
-## ⚠️ Troubleshooting
-
-| Issue | Solution |
-|-------|----------|
-| **Port already in use** | Change port in docker-compose.yml or kill process |
-| **Can't connect API** | Check if backend running: `curl http://localhost:5000/api/health` |
-| **Database error** | Restart: `docker-compose down && docker-compose up --build` |
-| **On EC2, page won't load** | Try fresh IP: `curl http://169.254.169.254/latest/meta-data/public-ipv4` |
-| **IP changed on EC2** | Run: `bash update-ip.sh` |
-
----
-
-## 💡 Features Summary
-
-✨ **Register Students** - Simple form with validation
-✨ **View List** - Professional table display
-✨ **Search** - Find by name or email
-✨ **Edit** - Update any student details
-✨ **Delete** - Remove student records
-✨ **Beautiful UI** - Gradient design, responsive layout
-✨ **Mobile Ready** - Works on all devices
-✨ **Production Ready** - Docker, health checks, auto-restart
-
----
-
-## 📦 Tech Stack
-
-- **Frontend:** HTML5, CSS3, JavaScript (Vanilla - no frameworks)
-- **Backend:** Node.js, Express.js
-- **Database:** MySQL 8.0
-- **Server:** Nginx
-- **Containerization:** Docker, Docker Compose
-
----
-
-## 📄 License
-
-MIT License - Feel free to use and modify.
-
----
-
-**Need help?** Check the commands above or review the code in `/backend` and `/frontend` directories.
+No license file is currently included in this repository.
